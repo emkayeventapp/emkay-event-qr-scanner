@@ -247,13 +247,27 @@
       stopScanner();
     }
 
-    window.addEventListener('message', function(event) {
-      if (event.data && event.data.type === 'EMKAY_QR_RESULT') {
-        showStatus(event.data.message || 'Verification response received.');
-        scanLocked = false;
-        document.getElementById('ticketCode').value = '';
-      }
-    });
+   
+window.addEventListener('message', function(event) {
+  if (event.origin !==
+      'https://script.google.com') {
+    return;
+  }
+
+  if (!event.data ||
+      event.data.type !== 'EMKAY_QR_RESULT') {
+    return;
+  }
+
+  showStatus(
+    'TICKET VERIFICATION RESULT\n\n' +
+    event.data.message
+  );
+
+  scanLocked = false;
+  document.getElementById('ticketCode').value = '';
+});
+
   </script>
 </body>
 </html>
