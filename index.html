@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emkay Event App | QR Scanner</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 25px 15px;
+      background: #101010;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 520px;
+      margin: 35px auto;
+      padding: 25px;
+      background: #1b1b1b;
+      border: 1px solid #c9a45c;
+      border-radius: 14px;
+    }
+
+    h1 { color: #d6b46b; }
+
+    .subtitle {
+      color: #bbb;
+      line-height: 1.6;
+    }
+
+    #reader {
+      width: 100%;
+      margin: 25px auto;
+      overflow: hidden;
+      border-radius: 10px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin: 8px 0;
+      border: 0;
+      border-radius: 7px;
+      background: #c9a45c;
+      color: #111;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      margin-top: 20px;
+      padding: 14px;
+      border-radius: 7px;
+      background: #292929;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+
+    .manual {
+      margin-top: 25px;
+      text-align: left;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 10px 0;
+      border-radius: 6px;
+      border: 1px solid #777;
+      background: #292929;
+      color: white;
+      font-size: 16px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <h1>EMKAY EVENT APP</h1>
+
+    <p class="subtitle">
+      Professional QR Ticket Scanner<br>
+      Scan attendee tickets for event check-in.
+    </p>
+
+    <div id="reader"></div>
+
+    <button id="startBtn" onclick="startScanner()">
+      START CAMERA
+    </button>
+
+    <button id="stopBtn" onclick="stopScanner()" disabled>
+      STOP CAMERA
+    </button>
+
+    <div id="status">
+      Waiting to connect to Emkay Event App...
+    </div>
+
+    <div class="manual">
+      <h3>Manual Ticket Code</h3>
+
+      <input
+        id="ticketCode"
+        placeholder="Enter ticket code"
+        autocomplete="off"
+      >
+
+      <button onclick="sendTicket()">
+        VERIFY TICKET
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    let scanner = null;
+    let scannerRunning = false;
+    let scanLocked = false;
+
+    const statusBox = document.getElementById('status');
+
+    function showStatus(message) {
+      statusBox.textContent = message;
+    }
+
+    async function startScanner() {
+      if (scannerRunning) return;
+
+      try {
+        if (!window.isSecureContext ||
+            !navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            'Secure browser camera access is unavailable.'
+          );
+        }
+
+        if (typeof Html5Qrcode === 'undefined') {
+          throw new Error('QR scanner library failed to load.');
+        }
+
+        if (!scanner) {
+          scanner = new Html5Qrcode('reader');
+        }
+
+        showStatus('Requesting camera permission...');
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 230, height: 230 }
+          },
+          function(decodedText) {
+            if (scanLocked) return;
+
+            scanLocked = true;
+
+            document.getElementById('ticketCode').value =
+              decodedText;
+
+            sendTicket();
+          },
+          function() {}
+        );
+
+        scannerRunning = true;
+
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('stopBtn').disabled = false;
+
+        showStatus('Camera active. Point it at an attendee QR code.');
+
+      } catch (error) {
+        scannerRunning = false;
+
+        showStatus(
+          'CAMERA ERROR: ' +
+          (error.message || error) +
+          '\n\nCheck your browser camera permission.'
+        );
+
+        console.error(error);
+      }
+    }
+
+    async function stopScanner() {
+      if (!scanner || !scannerRunning) return;
+
+      try {
+        await scanner.stop();
+        scannerRunning = false;
+
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = true;
+
+      } catch (error) {
+        console.error('Camera stop error:', error);
+      }
+    }
+
+    function sendTicket() {
+      const code = document.getElementById('ticketCode')
+        .value.trim();
+
+      if (!code) {
+        showStatus('Please scan or enter a ticket code.');
+        return;
+      }
+
+      if (!window.opener || window.opener.closed) {
+        showStatus(
+          'The Emkay Admin Scanner page is not connected.\n' +
+          'Open this scanner using the button inside your Admin app.'
+        );
+
+        scanLocked = false;
+        return;
+      }
+
+      window.opener.postMessage({
+        type: 'EMKAY_QR_SCAN',
+        ticketCode: code
+      }, '*');
+
+      showStatus(
+        'Ticket code sent successfully!\n' +
+        'Please check the Emkay Admin page for verification results.'
+      );
+
+      stopScanner();
+    }
+
+    window.addEventListener('message', function(event) {
+      if (event.data && event.data.type === 'EMKAY_QR_RESULT') {
+        showStatus(event.data.message || 'Verification response received.');
+        scanLocked = false;
+        document.getElementById('ticketCode').value = '';
+      }
+    });
+  </script>
+</body>
+</html>
