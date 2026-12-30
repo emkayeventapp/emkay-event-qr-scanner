@@ -234,10 +234,10 @@
         return;
       }
 
-      window.opener.postMessage({
-        type: 'EMKAY_QR_SCAN',
-        ticketCode: code
-      }, '*');
+   window.opener.postMessage({
+  type: 'EMKAY_QR_SCAN',
+  code: code
+}, 'https://script.google.com');
 
       showStatus(
         'Ticket code sent successfully!\n' +
